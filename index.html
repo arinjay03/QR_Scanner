@@ -1,0 +1,117 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fast QR Scanner</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8"></script>
+<style>
+body {
+  font-family: system-ui;
+  text-align: center;
+  background: #f1f4f8;
+  padding: 16px;
+}
+#reader { max-width: 520px; margin: 16px auto; }
+#status { font-size: 22px; font-weight: bold; margin: 16px; }
+button { padding: 12px 20px; font-size: 18px; }
+</style>
+</head>
+<body>
+<h2>Fast QR Scanner</h2>
+<button id="start" disabled>Start Camera</button>
+<div id="reader"></div>
+<div id="status">Connecting to Sheets…</div>
+
+<script>
+const API = "https://script.google.com/macros/s/AKfycbyCx1KjD78VCGVapzp4xqjYRuUrT_8dDGysRj020dnh7jWtfXCiq4i543D0o0jDyj82/exec";
+const frame = document.createElement("iframe");
+frame.hidden = true;
+
+const statusEl = document.getElementById("status");
+const startBtn = document.getElementById("start");
+const device = prompt("Device name", "Device-1") || "Device-1";
+
+let bridge = null;
+let bridgeOrigin = "";
+let pending = null;
+let lastQR = "";
+let lastTime = 0;
+let scanner = null;
+
+window.addEventListener("message", function(e) {
+  const host = new URL(e.origin).hostname;
+  if (host !== "script.google.com" &&
+      !host.endsWith(".googleusercontent.com")) return;
+
+  const m = e.data;
+  if (!m || typeof m !== "object") return;
+
+  if (m.type === "ready") {
+    bridge = e.source;
+    bridgeOrigin = e.origin;
+    statusEl.textContent = "Ready · " + m.count + " codes";
+    startBtn.disabled = false;
+  } else if (m.type === "error") {
+    statusEl.textContent = "Error: " + m.message;
+  } else if (m.type === "result" && m.id === pending) {
+    pending = null;
+    const labels = {
+      valid: "✅ Valid scan",
+      duplicate: "⚠️ Already scanned",
+      invalid: "❌ Invalid QR",
+      error: "❌ Save failed"
+    };
+    statusEl.textContent = labels[m.status] || m.status;
+  }
+});
+
+frame.src = API + "?mode=bridge";
+document.body.appendChild(frame);
+
+function onScan(text) {
+  const qr = text.trim();
+  const now = Date.now();
+
+  if (!bridge || pending || !qr) return;
+  if (qr === lastQR && now - lastTime < 3000) return;
+
+  lastQR = qr;
+  lastTime = now;
+  pending = String(now) + "-" + Math.random();
+  statusEl.textContent = "Checking…";
+
+  bridge.postMessage({
+    type: "scan", id: pending, qr, device
+  }, bridgeOrigin);
+
+  const requestId = pending;
+  setTimeout(function() {
+    if (pending === requestId) {
+      pending = null;
+      statusEl.textContent = "❌ Sheets response timed out";
+    }
+  }, 15000);
+}
+
+startBtn.onclick = async function() {
+  startBtn.disabled = true;
+
+  try {
+    if (!scanner) scanner = new Html5Qrcode("reader");
+
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 12, qrbox: { width: 220, height: 220 } },
+      onScan,
+      function() {}
+    );
+
+    statusEl.textContent = "📷 Camera running";
+  } catch (err) {
+    statusEl.textContent = "Camera error: " + String(err);
+    startBtn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
