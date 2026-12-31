@@ -62,8 +62,38 @@ window.addEventListener("message", function(e) {
       error: "❌ Save failed"
     };
     statusEl.textContent = labels[m.status] || m.status;
+    playScanSound(m.status);
   }
 });
+
+  let audioCtx;
+
+function playScanSound(status) {
+  if (!audioCtx || audioCtx.state !== "running") return;
+
+  const tones = {
+    valid:     [880, 1100],
+    duplicate: [500, 500],
+    invalid:   [220, 160]
+  }[status];
+
+  if (!tones) return;
+
+  tones.forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const t = audioCtx.currentTime + i * 0.13;
+
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.08, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.12);
+  });
+}
 
 frame.src = API + "?mode=bridge";
 document.body.appendChild(frame);
