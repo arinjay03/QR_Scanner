@@ -14,10 +14,18 @@ body {
 #reader { max-width: 520px; margin: 16px auto; }
 #status { font-size: 22px; font-weight: bold; margin: 16px; }
 button { padding: 12px 20px; font-size: 18px; }
+  #counter {
+  font-size: 22px;
+  margin: 12px 0;
+  font-weight: 600;
+}
 </style>
 </head>
 <body>
 <h2>Fast QR Scanner</h2>
+  <div id="counter">
+  Total Global Scans: <b id="globalCount">—</b>
+</div>
 <button id="start" disabled>Start Camera</button>
 <div id="reader"></div>
 <div id="status">Connecting to Sheets…</div>
@@ -45,6 +53,12 @@ window.addEventListener("message", function(e) {
 
   const m = e.data;
   if (!m || typeof m !== "object") return;
+
+  if (m.type === "count") {
+  document.getElementById("globalCount").textContent =
+    String(m.count);
+  return;
+}
 
   if (m.type === "ready") {
     bridge = e.source;
@@ -131,7 +145,13 @@ startBtn.onclick = async function() {
 
     await scanner.start(
       { facingMode: "environment" },
-      { fps: 12, qrbox: { width: 220, height: 220 } },
+      {
+  fps: 20,
+  qrbox: (width, height) => {
+    const size = Math.floor(Math.min(width, height) * 0.75);
+    return { width: size, height: size };
+  }
+},
       onScan,
       function() {}
     );
